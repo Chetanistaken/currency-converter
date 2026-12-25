@@ -2,6 +2,7 @@
 from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal, InvalidOperation
+from queue import Empty, SimpleQueue
 from tkinter import messagebox
 import customtkinter as ctk
 from api import ExchangeRateError, fetched_at_utc, get_exchange_rates
@@ -17,6 +18,8 @@ class CurrencyConverter(ctk.CTk):
         self.geometry("760x700")
         self.minsize(560, 620)
         self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rates")
+        self.completed: SimpleQueue = SimpleQueue()
+        self.closing = False
         self.history: list[str] = []
         self.protocol("WM_DELETE_WINDOW", self.close)
         self.grid_columnconfigure(0, weight=1)
@@ -71,6 +74,7 @@ class CurrencyConverter(ctk.CTk):
         self.status = ctk.CTkLabel(self, text="Ready", text_color="#9CA3AF", anchor="w")
         self.status.grid(row=4, column=0, padx=28, pady=(2, 12), sticky="ew")
         self.amount.focus_set()
+        self.after(100, self.process_completed)
 
     def swap(self) -> None:
         source, target = self.source.get(), self.target.get()
@@ -91,7 +95,21 @@ class CurrencyConverter(ctk.CTk):
         self.convert_button.configure(state="disabled", text="Fetching rates…")
         self.status.configure(text=f"Getting {source} rates…", text_color="#60A5FA")
         future = self.executor.submit(get_exchange_rates, source)
-        future.add_done_callback(lambda result: self.after(0, self.finish, result, amount, source, target))
+        future.add_done_callback(
+            lambda result: self.completed.put((result, amount, source, target))
+        )
+
+    def process_completed(self) -> None:
+        """Apply worker results on Tk's main thread only."""
+        if self.closing:
+            return
+        while True:
+            try:
+                result, amount, source, target = self.completed.get_nowait()
+            except Empty:
+                break
+            self.finish(result, amount, source, target)
+        self.after(100, self.process_completed)
 
     def finish(self, future, amount: Decimal, source: str, target: str) -> None:
         self.convert_button.configure(state="normal", text="Convert")
@@ -115,7 +133,8 @@ class CurrencyConverter(ctk.CTk):
     def show_history(self) -> None:
         self.history_box.configure(state="normal")
         self.history_box.delete("1.0", "end")
-        lines = "\n".join(reversed(self.history[-10:])) if self.history else "No conversions yet."
+        lines = "
+".join(reversed(self.history[-10:])) if self.history else "No conversions yet."
         self.history_box.insert("end", lines)
         self.history_box.configure(state="disabled")
 
@@ -131,6 +150,7 @@ class CurrencyConverter(ctk.CTk):
         self.amount.focus_set()
 
     def close(self) -> None:
+        self.closing = True
         self.executor.shutdown(wait=False, cancel_futures=True)
         self.destroy()
 
