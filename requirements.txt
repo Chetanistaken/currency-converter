@@ -1,1 +1,2 @@
-customtkinter>=5.2,<6\nrequests>=2.31,<3\n
+customtkinter>=5.2,<6
+requests>=2.31,<3
