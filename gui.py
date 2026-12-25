@@ -133,8 +133,7 @@ class CurrencyConverter(ctk.CTk):
     def show_history(self) -> None:
         self.history_box.configure(state="normal")
         self.history_box.delete("1.0", "end")
-        lines = "
-".join(reversed(self.history[-10:])) if self.history else "No conversions yet."
+        lines = chr(10).join(reversed(self.history[-10:])) if self.history else "No conversions yet."
         self.history_box.insert("end", lines)
         self.history_box.configure(state="disabled")
 
