@@ -1,26 +1,30 @@
-from api import get_exchange_rates
+"""Command-line entry point for Currency Converter."""
+from decimal import Decimal, InvalidOperation
+from api import ExchangeRateError, get_exchange_rates
 
-print("=" * 30)
-print("    Currency Converter")
-print("=" * 30)
+def main() -> int:
+    print("=" * 30 + "\n    Currency Converter\n" + "=" * 30)
+    try:
+        amount = Decimal(input("Enter amount: ").strip())
+    except (InvalidOperation, ValueError):
+        print("Please enter a valid amount.")
+        return 1
+    if not amount.is_finite() or amount < 0:
+        print("Amount must be a finite, non-negative number.")
+        return 1
+    source = input("From currency (e.g. USD): ").strip().upper()
+    target = input("To currency (e.g. INR): ").strip().upper()
+    try:
+        rate = get_exchange_rates(source).get(target)
+    except (ExchangeRateError, ValueError) as exc:
+        print(f"Unable to fetch exchange rates: {exc}")
+        return 1
+    if rate is None:
+        print(f"Unsupported currency: {target}")
+        return 1
+    converted = amount * Decimal(str(rate))
+    print(f"\n{amount:,.2f} {source} = {converted:,.2f} {target}")
+    return 0
 
-try:
-    amount = float(input("Enter amount: "))
-except ValueError:
-    print("Please enter a valid number!")
-    exit()
-
-from_currency = input("From Currency: ").upper()
-to_currency = input("To Currency: ").upper()
-
-rates = get_exchange_rates(from_currency)
-
-if rates is None:
-    print("Unable to fetch exchange rates.")
-    exit()
-
-if to_currency in rates:
-    converted = amount * rates[to_currency]
-    print(f"\n{amount} {from_currency} = {converted:.2f} {to_currency}")
-else:
-    print("Unsupported currency.")
+if __name__ == "__main__":
+    raise SystemExit(main())
